@@ -26,6 +26,12 @@ function scoreOutOf25(value) {
   return Math.max(0, Math.min(100, Number(value) || 0)) / 4;
 }
 
+function currentMarks(activities) {
+  if (!activities.length) return 0;
+  return activities.reduce((sum, activity) => sum + (activity.status === 'Submitted' && Number(activity.maxMarks) > 0
+    ? Math.max(0, Math.min(1, Number(activity.marks) / Number(activity.maxMarks))) : 0), 0) * 25 / activities.length;
+}
+
 function submissionLinks(activity) {
   const source = lmsActivityIds[activity.id];
   if (!source) return [];
@@ -83,7 +89,12 @@ function renderReport(data) {
   report.classList.remove('hidden');
   document.querySelector('#student-name').textContent = data.name;
   document.querySelector('#student-meta').textContent = `${data.section} · Admission: ${data.admissionNo}`;
-  document.querySelector('#overall-score').textContent = scoreOutOf25(data.normalizedScore).toFixed(2);
+  document.querySelector('#overall-score').textContent = currentMarks(data.activities).toFixed(2);
+  const pending = data.activities.filter(activity => activity.comment === 'Late deduction pending LMS update.').length;
+  const adjustmentNotice = document.querySelector('#grade-adjustment-notice');
+  adjustmentNotice.classList.toggle('hidden', pending === 0);
+  adjustmentNotice.textContent = pending ? `${pending} completed quiz ${pending === 1 ? 'result is' : 'results are'} awaiting the late deduction on LMS. The current LMS marks are shown below. Your total, topic scores and ranking are provisional until those deductions are saved.` : '';
+  document.querySelector('#submission-window-notice').classList.toggle('hidden', new Date() > submissionCutoff);
   document.querySelector('#activity-count').textContent = data.activities.length;
   document.querySelector('#submitted-count').textContent = data.submitted;
   document.querySelector('#missing-count').textContent = data.notSubmitted;
@@ -115,19 +126,20 @@ function renderActivities(activities) {
     const score = document.createElement('strong');
     score.className = 'activity-score';
     const awaitingGrade = activity.status === 'Submitted' && activity.gradingStatus === 'Awaiting grade';
-    score.textContent = awaitingGrade ? 'Awaiting grade' : `${formatScore(activity.normalizedScore)}/100`;
+    const inProgress = activity.status === 'Not submitted' && activity.comment === 'Attempt started; submit and finish.';
+    score.textContent = inProgress ? 'In progress' : awaitingGrade ? 'Awaiting grade' : `${formatScore(activity.normalizedScore)}/100`;
     top.append(heading, score);
     const details = document.createElement('p');
     details.className = 'activity-details';
     details.textContent = activity.status === 'Submitted'
       ? awaitingGrade ? 'Submission received; evaluation is pending.' : `Marks: ${activity.marks}/${activity.maxMarks}`
-      : 'No submission recorded';
+      : inProgress ? 'Attempt started. Use Submit all and finish on LMS to complete it.' : 'No submission recorded';
     const pill = document.createElement('span');
     const timingClass = activity.status === 'Not submitted'
       ? 'not-submitted'
       : activity.timing === 'Late' ? 'late' : activity.timing === 'Unknown' ? 'unknown' : 'submitted';
     pill.className = `pill ${timingClass}`;
-    pill.textContent = activity.status === 'Submitted' ? `${activity.status} · ${activity.timing || 'On time'}` : activity.status;
+    pill.textContent = inProgress ? 'In progress · Not yet submitted' : activity.status === 'Submitted' ? `${activity.status} · ${activity.timing || 'On time'}` : activity.status;
     const feedback = document.createElement('p');
     feedback.className = 'feedback';
     feedback.textContent = activity.comment || 'No feedback shared for this activity.';
