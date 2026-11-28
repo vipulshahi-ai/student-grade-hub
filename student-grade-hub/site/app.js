@@ -8,6 +8,32 @@ const queryOptions = document.querySelector('#grade-query-options');
 const queryNote = document.querySelector('#grade-query-note');
 const queryMessage = document.querySelector('#grade-query-message');
 let currentReport = null;
+const submissionCutoff = new Date('2026-11-30T23:59:00+05:30');
+const lmsActivityIds = {
+  A01:['assign',412371],A02:['quiz',424573],A03:['quiz',424421],
+  A04:['vpl',424808,424821,424824,424842,424848,424857,424779,424864],
+  A05:['vpl',428598,428608,428612,428616,428621,428626,428634,428709],
+  A06:['quiz',428712],A07:['quiz',428716],A08:['quiz',432017],
+  A09:['quiz',432891],A10:['quiz',434252],A11:['vpl',434271],A12:['vpl',436506],
+  A13:['assign',437456],A14:['assign',436685],A15:['assign',442386],
+  A16:['assign',449443],A17:['assign',449443],A18:['assign',455750],A19:['assign',455750],
+  A20:['quiz',447521],A21:['quiz',455751],A22:['assign',459126],A23:['assign',459126],
+  A24:['assign',468295],A25:['quiz',468302],A26:['quiz',468309],
+  A27:['assign',472543],A28:['assign',478078],A29:['quiz',478079]
+};
+
+function scoreOutOf25(value) {
+  return Math.max(0, Math.min(100, Number(value) || 0)) / 4;
+}
+
+function submissionLinks(activity) {
+  const source = lmsActivityIds[activity.id];
+  if (!source) return [];
+  return source.slice(1).map((id, index) => ({
+    url: `https://gulms.galgotiasuniversity.org/mod/${source[0]}/view.php?id=${id}`,
+    label: source.length > 2 ? `Open coding exercise ${index + 1}` : 'Open activity on LMS'
+  }));
+}
 
 form.addEventListener('submit', async event => {
   event.preventDefault();
@@ -57,14 +83,17 @@ function renderReport(data) {
   report.classList.remove('hidden');
   document.querySelector('#student-name').textContent = data.name;
   document.querySelector('#student-meta').textContent = `${data.section} · Admission: ${data.admissionNo}`;
-  document.querySelector('#overall-score').textContent = formatScore(data.normalizedScore);
+  document.querySelector('#overall-score').textContent = scoreOutOf25(data.normalizedScore).toFixed(2);
   document.querySelector('#activity-count').textContent = data.activities.length;
   document.querySelector('#submitted-count').textContent = data.submitted;
   document.querySelector('#missing-count').textContent = data.notSubmitted;
   renderChart(data.activities);
   renderActivities(data.activities);
   document.querySelector('#doing-well').textContent = data.midSemFeedback?.doingWell || 'No reflection is available yet.';
-  document.querySelector('#improve-next').textContent = data.midSemFeedback?.improve || 'No reflection is available yet.';
+  const reflection = data.midSemFeedback?.improve || 'No reflection is available yet.';
+  document.querySelector('#improve-next').textContent = new Date() <= submissionCutoff
+    ? reflection.replace('Midterm submissions are closed; raise a grade query if you already submitted them.', 'Pending work can be submitted on LMS until 30 November 2026, 11:59 PM IST, with the late penalty. Raise a grade query if you already submitted it.')
+    : reflection;
   renderGradeQuery(data.activities);
   renderInsights(data.insights);
 }
@@ -85,12 +114,13 @@ function renderActivities(activities) {
     heading.append(label, title);
     const score = document.createElement('strong');
     score.className = 'activity-score';
-    score.textContent = `${formatScore(activity.normalizedScore)}/100`;
+    const awaitingGrade = activity.status === 'Submitted' && activity.gradingStatus === 'Awaiting grade';
+    score.textContent = awaitingGrade ? 'Awaiting grade' : `${formatScore(activity.normalizedScore)}/100`;
     top.append(heading, score);
     const details = document.createElement('p');
     details.className = 'activity-details';
     details.textContent = activity.status === 'Submitted'
-      ? `Marks: ${activity.marks}/${activity.maxMarks}`
+      ? awaitingGrade ? 'Submission received; evaluation is pending.' : `Marks: ${activity.marks}/${activity.maxMarks}`
       : 'No submission recorded';
     const pill = document.createElement('span');
     const timingClass = activity.status === 'Not submitted'
@@ -102,6 +132,25 @@ function renderActivities(activities) {
     feedback.className = 'feedback';
     feedback.textContent = activity.comment || 'No feedback shared for this activity.';
     card.append(top, pill, details, feedback);
+    if (activity.status === 'Not submitted') {
+      const links = document.createElement('p');
+      links.className = 'activity-details';
+      submissionLinks(activity).forEach((item, index) => {
+        if (index) links.append(document.createTextNode(' · '));
+        const link = document.createElement('a');
+        link.href = item.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = item.label;
+        links.append(link);
+      });
+      const note = document.createElement('p');
+      note.className = 'activity-details';
+      note.textContent = new Date() <= submissionCutoff
+        ? 'Submit by 30 November 2026, 11:59 PM IST. Original due dates apply. Late work loses 10 percentage points (1 mark out of 10), minimum zero.'
+        : 'The submission window ended on 30 November 2026, 11:59 PM IST. Contact the course teacher if you faced a submission blocker.';
+      card.append(links, note);
+    }
     return card;
   }));
 }
