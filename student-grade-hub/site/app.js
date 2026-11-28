@@ -159,7 +159,9 @@ function renderActivities(activities) {
       const note = document.createElement('p');
       note.className = 'activity-details';
       note.textContent = new Date() <= submissionCutoff
-        ? 'Submit by 30 November 2026, 11:59 PM IST. Original due dates apply. Late work loses 10 percentage points (1 mark out of 10), minimum zero.'
+        ? activity.category === 'Quiz'
+          ? 'Submit by 30 November 2026, 11:59 PM IST. Original due dates apply. Late quizzes are accepted without a mark deduction.'
+          : 'Submit by 30 November 2026, 11:59 PM IST. Original due dates apply. Late lab work loses 10 percentage points, minimum zero.'
         : 'The submission window ended on 30 November 2026, 11:59 PM IST. Contact the course teacher if you faced a submission blocker.';
       card.append(links, note);
     }
